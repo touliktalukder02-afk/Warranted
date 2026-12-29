@@ -29,6 +29,36 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json();
     const action = String(body?.action || "");
+
+    // Recovery endpoints deliberately do not require a current session, but
+    // credentials and rate limits are enforced in the database transaction.
+    if (action === "recovery_questions" || action === "recovery_reset") {
+      const email = String(body.email || "").trim().toLowerCase();
+      if (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))
+        return respond({ error: "Enter a valid email address" }, 400);
+      if (action === "recovery_questions") {
+        const { data, error } = await db.rpc("warranted_recovery_lookup", { p_email: email });
+        return error ? respond({ error: "Recovery unavailable" }, 503) : respond(data);
+      }
+      const answers = body.answers;
+      const password = body.password;
+      if (!Array.isArray(answers) || answers.length !== 5 ||
+          answers.some((a: unknown) => typeof a !== "string" || a.length > 130) ||
+          typeof password !== "string" || password.length < 10 ||
+          new TextEncoder().encode(password).length > 72)
+        return respond({ error: "Invalid recovery submission" }, 400);
+      const { data, error } = await db.rpc("warranted_recovery_verify", {
+        p_email: email, p_answers: answers,
+      });
+      if (error) return respond({ error: "Recovery unavailable" }, 503);
+      if (!data?.ok) return respond({
+        ok: false, attempts_left: data?.attempts_left ?? 5,
+        locked_until: data?.locked_until || null,
+      });
+      const changed = await db.auth.admin.updateUserById(data.user_id, { password });
+      if (changed.error) return respond({ error: "Password change unavailable. Retry your answers." }, 503);
+      return respond({ ok: true });
+    }
     const jwt = req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
     if (!jwt) return respond({ error: "Authentication required" }, 401);
     const { data: { user }, error } = await db.auth.getUser(jwt);
@@ -38,7 +68,30 @@ Deno.serve(async (req) => {
       .from("warranted_suspended_users").select("user_id")
       .eq("user_id", user.id).maybeSingle();
     if (suspensionError) return respond({ error: "Account state unavailable" }, 503);
+
     if (action === "account_status") return respond({ disabled: !!suspension });
+    if (action === "setup_status" || action === "setup_recovery") {
+      const { data: membership } = await db.from("warranted_admins")
+        .select("user_id").eq("user_id", user.id).maybeSingle();
+      if (membership) return respond({ admin: true, enrolled: false });
+      const { data: enrolled, error: enrollError } = await db
+        .from("warranted_recovery_credentials").select("user_id")
+        .eq("user_id",user.id).maybeSingle();
+      if (enrollError) return respond({ error: "Account security unavailable" }, 503);
+      if (action === "setup_status") return respond({ admin: false, enrolled: !!enrolled });
+      if (enrolled) return respond({ enrolled: true });
+      const questions = body.questions, answers = body.answers;
+      if (!Array.isArray(questions) || !Array.isArray(answers) ||
+          questions.length !== 5 || answers.length !== 5 ||
+          questions.some((q: unknown) => typeof q !== "string" || q.length > 160) ||
+          answers.some((a: unknown) => typeof a !== "string" || a.length > 120))
+        return respond({ error: "Five valid questions and answers required" }, 400);
+      const { data, error } = await db.rpc("warranted_recovery_setup", {
+        p_user: user.id, p_questions: questions, p_answers: answers,
+      });
+      return error ? respond({ error: "Could not save recovery questions" }, 503)
+        : data ? respond({ enrolled: true }) : respond({ error: "Choose five different questions and answers of sufficient length" }, 400);
+    }
     if (suspension) return respond({ error: "Account disabled" }, 403);
 
     const { data: membership, error: memberError } = await db
