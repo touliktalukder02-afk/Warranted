@@ -1,6 +1,8 @@
 "use strict";
 const SUPABASE_URL = "https://gvtgdaijmzufpqtlrzjx.supabase.co";
 const KEY = "sb_publishable_Dqs5D7dWYoqCcHoDfZyZFw_ze1O6abp"; // Public browser key; never put a secret/service_role key here.
+const WARRANTED_ORIGIN = "https://warranted-two.vercel.app";
+const RECOVERY_REDIRECT = WARRANTED_ORIGIN + "/?flow=password-recovery";
 
 const $ = (id) => document.getElementById(id),
   view = $("view");
@@ -175,7 +177,7 @@ function login(mode="signin", email=""){
     run(async()=>{
       const address=$("email").value.trim().toLowerCase();
       if(forgot){
-        await db(sb.auth.resetPasswordForEmail(address,{redirectTo:location.origin+location.pathname}));
+        await db(sb.auth.resetPasswordForEmail(address,{redirectTo:RECOVERY_REDIRECT}));
         login("signin",address);
         tell("If that account exists, check your email for the password reset link.");
         return;
@@ -184,7 +186,7 @@ function login(mode="signin", email=""){
       if(join){
         const result=await db(sb.auth.signUp({
           email:address,password:p,
-          options:{emailRedirectTo:location.origin+location.pathname}
+          options:{emailRedirectTo:WARRANTED_ORIGIN+'/' }
         }));
         if(result.session&&result.user){await enter(result.user);return;}
         login("signin",address);
@@ -229,12 +231,30 @@ async function enter(u){
   await home();
 }
 async function boot() {
+  const params = new URLSearchParams(location.search);
+  const recoveryCallback = params.get("flow") === "password-recovery";
+  const callbackError = params.get("error_description") || params.get("error_code");
+  if (callbackError) {
+    login("forgot");
+    tell("The recovery link has expired or could not be verified. Request a new one.");
+    return;
+  }
+  // Wait until the SDK has finished reading URL session tokens before choosing a screen.
+  const { data: sessionData, error: sessionError } = await sb.auth.getSession();
+  if (sessionError && /fetch|network|timeout/i.test(sessionError.message || "")) throw sessionError;
+  if (recovering) return;
+  if (recoveryCallback) {
+    if (sessionData?.session?.user) {
+      recovering = true;
+      recovery();
+    } else {
+      login("forgot");
+      tell("The password-reset link is invalid or expired. Request a new link.");
+    }
+    return;
+  }
   const { data, error } = await sb.auth.getUser();
-  if (
-    error &&
-    (error.status >= 500 || /fetch|network|timeout/i.test(error.message))
-  )
-    throw error;
+  if (error && (error.status >= 500 || /fetch|network|timeout/i.test(error.message))) throw error;
   if (recovering) return;
   if (data.user) await enter(data.user);
   else login();
@@ -248,7 +268,12 @@ function clearSession() {
   login();
 }
 sb.auth.onAuthStateChange((event, s) => {
-  if (event === "PASSWORD_RECOVERY") { recovering = true; recovery(); return; }
+  if (event === "PASSWORD_RECOVERY") {
+    recovering = true;
+    recovery();
+    return;
+  }
+  if (recovering && event === "SIGNED_OUT") return;
   if (event === "SIGNED_OUT" || (me && s && s.user.id !== me.id)) {
     clearSession();
     location.replace(location.pathname);
