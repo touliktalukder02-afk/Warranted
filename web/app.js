@@ -16,7 +16,6 @@ const sb = supabase.createClient(SUPABASE_URL, KEY, {
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 let me = null,
-  recovering = false,
   owner = false,
   locked = false,
   dirty = false,
@@ -154,21 +153,35 @@ async function edge(body) {
   if (data?.error) warn(data.error);
   return data;
 }
+
+const RECOVERY_QUESTION_CHOICES = [
+  "What was the name of your first school?",
+  "What was your childhood nickname?",
+  "What is the name of a memorable childhood game?",
+  "What was your first hobby?",
+  "What is the name of a fictional character you remember?",
+  "What name would you give an imaginary pet?",
+  "What was a favorite school subject?",
+  "What memorable word did you choose for this question?",
+  "What is the name of a book you remember?",
+  "What was the name of an early personal project?"
+];
+const RECOVERY_NOTICE = "Do not use your date of birth, passwords, financial information, identity numbers, or facts easily found online. Case and extra spaces are ignored. All five answers must match. After five incorrect attempts, recovery is locked for 24 hours. Warranted's in-app administrator cannot read or recover your private vault, answers or password, and cannot reset your password. If you forget your answers, there is no administrator override. Supabase project operators may retain infrastructure-level access to unencrypted data.";
 function login(mode="signin", email=""){
-  me=null; owner=false;
-  $("nav").hidden=true; $("admin").hidden=true;
+  me=null;owner=false;
+  $("nav").hidden=true;$("admin").hidden=true;
   const join=mode==="signup", forgot=mode==="forgot";
-  const heading=join?"Create your account":forgot?"Recover your password":"Welcome back";
-  const description=join?"Anyone can create a Warranted account. Your records stay private. Please confirm your email if asked.":forgot?"Enter your email and we will send a secure password-reset link.":"Sign in to find a bill, check a warranty or record a repair.";
+  const heading=join?"Create your account":forgot?"Recover your account":"Welcome back";
+  const description=join?"Create your own private vault. After signing in you must set five security questions for password recovery.":forgot?"No email or recovery link is required. Enter your registered email to answer your five recovery questions.":"Sign in to find a bill, check a warranty or record a repair.";
   const inputs='<label>Email address<input id="email" type="email" autocomplete="username" required></label>'+
     (forgot?"":password("pw",join?"Password · 10+ characters":"Password",join))+
     (join?password("again","Confirm password"):"");
   screen('<section class="narrow"><div class="tag">Product vault</div><h1>'+heading+'</h1><p>'+description+
     '</p><form id="auth">'+inputs+errorBox+'<button class="full">'+
-    (join?"Create account":forgot?"Send recovery link":"Sign in")+'</button></form>'+
+    (join?"Create account":forgot?"Continue to questions":"Sign in")+'</button></form>'+
     '<button class="link full" id="switch">'+(join||forgot?"Back to sign in":"Create a free account")+'</button>'+
     (join||forgot?"":'<button class="link full" id="forgot">Forgot password?</button>')+
-    '<small>Warranted is an independent pilot project by Toulik Talukder. Your invoices and repair records are private to your account.</small></section>');
+    '<small>Warranted is an independent pilot by Toulik Talukder. The administrator can enable or disable accounts, but cannot open private vaults or reset passwords through Warranted. '+(join?esc(RECOVERY_NOTICE):'')+'</small></section>');
   $("email").value=email;
   $("switch").onclick=()=>login(join||forgot?"signin":"signup",$("email").value);
   if($("forgot"))$("forgot").onclick=()=>login("forgot",$("email").value);
@@ -177,9 +190,8 @@ function login(mode="signin", email=""){
     run(async()=>{
       const address=$("email").value.trim().toLowerCase();
       if(forgot){
-        await db(sb.auth.resetPasswordForEmail(address,{redirectTo:RECOVERY_REDIRECT}));
-        login("signin",address);
-        tell("If that account exists, check your email for the password reset link.");
+        const result=await edge({action:"recovery_questions",email:address});
+        showRecoveryQuestions(address,result);
         return;
       }
       const p=join?checkPw():$("pw").value;
@@ -190,7 +202,7 @@ function login(mode="signin", email=""){
         }));
         if(result.session&&result.user){await enter(result.user);return;}
         login("signin",address);
-        tell("Check your inbox for a confirmation link, then sign in. Delivery may take a moment.");
+        tell("If confirmation is required, check your email, then sign in.");
         return;
       }
       const result=await db(sb.auth.signInWithPassword({email:address,password:p}));
@@ -198,23 +210,86 @@ function login(mode="signin", email=""){
     });
   };
 }
-function recovery(){
-  me=null;owner=false;$("nav").hidden=true;
-  screen('<section class="narrow"><div class="tag">Account recovery</div><h1>Choose a new password</h1><p>Your verified recovery link lets you reset your password.</p><form id="recover">'+
-    password("pw","New password · 10+ characters")+password("again","Confirm new password")+
-    errorBox+'<button class="full">Save new password</button></form></section>');
-  $("recover").onsubmit=e=>{
+function setupRecovery(){
+  const choices=RECOVERY_QUESTION_CHOICES.map(q=>'<option value="'+esc(q)+'">'+esc(q)+'</option>').join("");
+  const groups=Array.from({length:5},(_,i)=>
+    '<div class="recovery-group"><label for="question'+i+'">Question '+(i+1)+'</label>'+
+    '<select id="question'+i+'" required><option value="">Select a question</option>'+choices+'<option value="custom">Write my own question</option></select>'+
+    '<label id="customLabel'+i+'" hidden>Custom question<input id="custom'+i+'" maxlength="160" placeholder="Write a question you will remember"></label>'+
+    '<label>Answer<input id="answer'+i+'" type="password" minlength="3" maxlength="120" autocomplete="off" required placeholder="Enter a memorable answer"></label></div>'
+  ).join("");
+  screen('<section class="narrow"><div class="tag">Account protection</div><h1>Set up account recovery</h1>'+
+    '<p>Required once for non-admin accounts. Choose five different questions and give five different answers. You will need all five if you forget your password.</p>'+
+    '<form id="securitySetup">'+groups+
+    '<div class="review-banner"><strong>Important security policy</strong><p>'+esc(RECOVERY_NOTICE)+'</p></div>'+
+    '<label class="cleanup"><input id="acknowledge" type="checkbox" required> I understand that forgotten answers cannot be recovered by the administrator.</label>'+
+    errorBox+'<button class="full">Save five security questions</button></form></section>','account');
+  for(let i=0;i<5;i++){
+    const q=$("question"+i);q.onchange=()=>{
+      $("customLabel"+i).hidden=q.value!=="custom";
+      $("custom"+i).required=q.value==="custom";
+    };
+  }
+  $("securitySetup").onsubmit=e=>{
     e.preventDefault();
     run(async()=>{
-      await db(sb.auth.updateUser({password:checkPw()}));
-      await db(sb.auth.signOut({scope:"local"}));
-      history.replaceState(null,"",location.pathname);
-      recovering = false;
-      login();
-      tell("Password changed. Please sign in with your new password.");
+      const questions=[],answers=[];
+      for(let i=0;i<5;i++){
+        const value=$("question"+i).value;
+        const question=(value==="custom"?$("custom"+i).value:value).trim();
+        const answer=$("answer"+i).value.trim();
+        if(question.length<8||question.length>160||answer.length<3||new TextEncoder().encode(answer).length>72)
+          warn("Each question must be 8–160 characters and each answer 3–72 UTF-8 bytes.");
+        questions.push(question);answers.push(answer);
+      }
+      if(new Set(questions.map(v=>v.toLowerCase())).size!==5)
+        warn("Choose five different questions.");
+      const normalized=answers.map(v=>v.toLocaleLowerCase().replace(/\s+/g," ").trim());
+      if(new Set(normalized).size!==5)
+        warn("Choose five different answers so they cannot all be guessed together.");
+      await edge({action:"setup_recovery",questions,answers});
+      tell("Security questions saved. Your vault is ready.");
+      await home();
     });
   };
 }
+function showRecoveryQuestions(email,state){
+  const qs=Array.isArray(state?.questions)&&state.questions.length===5?state.questions:RECOVERY_QUESTION_CHOICES.slice(0,5);
+  const left=Number.isInteger(state?.attempts_left)?state.attempts_left:5;
+  const lock=state?.locked_until?new Date(state.locked_until):null;
+  const locked=left<=0&&lock&&lock>new Date();
+  const questions=qs.map((q,i)=>
+    '<label>'+esc(q)+'<input type="password" id="response'+i+'" autocomplete="off" required maxlength="120" placeholder="Answer '+(i+1)+'"></label>'
+  ).join("");
+  screen('<section class="narrow"><div class="tag">Password recovery</div><h1>Verify your five answers</h1>'+
+    '<p>Account: '+esc(email)+'</p>'+
+    '<div class="status" role="status" id="attempts"><strong>'+left+' of 5 attempts remaining</strong>'+
+    (locked?'<p>Locked until '+esc(lock.toLocaleString())+'.</p>':'')+'</div>'+
+    '<p>All five answers must match. Capital letters and extra whitespace do not matter. We never reveal which answers are incorrect.</p>'+
+    '<form id="questionRecovery">'+questions+
+    '<h2>Set a new password</h2>'+password("pw","New password · 10+ characters")+password("again","Confirm new password")+
+    errorBox+'<button class="full" '+(locked?"disabled":"")+'>Verify answers and change password</button></form>'+
+    '<button id="recoveryBack" class="link full">Back to sign in</button>'+
+    '<div class="review-banner"><strong>Security and privacy</strong><p>'+esc(RECOVERY_NOTICE)+'</p></div></section>');
+  $("recoveryBack").onclick=()=>login("signin",email);
+  if(locked)return;
+  $("questionRecovery").onsubmit=e=>{
+    e.preventDefault();
+    run(async()=>{
+      const passwordValue=checkPw();
+      const answers=qs.map((_,i)=>$("response"+i).value);
+      const result=await edge({action:"recovery_reset",email,answers,password:passwordValue});
+      if(result?.ok){
+        login("signin",email);
+        tell("Password changed. Sign in with your new password.");
+        return;
+      }
+      showRecoveryQuestions(email,{...state,attempts_left:result?.attempts_left??left,locked_until:result?.locked_until});
+      tell("One or more answers were incorrect. Your remaining attempts have been updated.");
+    });
+  };
+}
+
 async function enter(u){
   const access=await edge({action:"account_status"});
   if(access.disabled){
@@ -228,35 +303,20 @@ async function enter(u){
   $("nav").hidden=false;
   owner=!!(await db(sb.from("warranted_admins").select("user_id").eq("user_id",me.id).maybeSingle()));
   $("admin").hidden=!owner;
+  if(!owner){
+    const status=await edge({action:"setup_status"});
+    if(!status.enrolled){setupRecovery();return;}
+  }
   await home();
 }
-async function boot() {
-  const params = new URLSearchParams(location.search);
-  const recoveryCallback = params.get("flow") === "password-recovery";
-  const callbackError = params.get("error_description") || params.get("error_code");
-  if (callbackError) {
-    login("forgot");
-    tell("The recovery link has expired or could not be verified. Request a new one.");
-    return;
+async function boot(){
+  // Retired recovery-email links never reset passwords; use five questions.
+  if(new URLSearchParams(location.search).get("flow")==="password-recovery"){
+    login("forgot");return;
   }
-  // Wait until the SDK has finished reading URL session tokens before choosing a screen.
-  const { data: sessionData, error: sessionError } = await sb.auth.getSession();
-  if (sessionError && /fetch|network|timeout/i.test(sessionError.message || "")) throw sessionError;
-  if (recovering) return;
-  if (recoveryCallback) {
-    if (sessionData?.session?.user) {
-      recovering = true;
-      recovery();
-    } else {
-      login("forgot");
-      tell("The password-reset link is invalid or expired. Request a new link.");
-    }
-    return;
-  }
-  const { data, error } = await sb.auth.getUser();
-  if (error && (error.status >= 500 || /fetch|network|timeout/i.test(error.message))) throw error;
-  if (recovering) return;
-  if (data.user) await enter(data.user);
+  const {data,error}=await sb.auth.getUser();
+  if(error&&(error.status>=500||/fetch|network|timeout/i.test(error.message)))throw error;
+  if(data.user)await enter(data.user);
   else login();
 }
 function clearSession() {
@@ -267,16 +327,14 @@ function clearSession() {
   $("note").hidden = true;
   login();
 }
-sb.auth.onAuthStateChange((event, s) => {
-  if (event === "PASSWORD_RECOVERY") {
-    recovering = true;
-    recovery();
+sb.auth.onAuthStateChange((event,s)=>{
+  if(event==="PASSWORD_RECOVERY"){
+    login("forgot");
+    tell("Recovery emails are retired. Answer your five security questions instead.");
     return;
   }
-  if (recovering && event === "SIGNED_OUT") return;
-  if (event === "SIGNED_OUT" || (me && s && s.user.id !== me.id)) {
-    clearSession();
-    location.replace(location.pathname);
+  if(event==="SIGNED_OUT"||(me&&s&&s.user.id!==me.id)){
+    clearSession();location.replace(location.pathname);
   }
 });
 $("out").onclick = async () => {
@@ -311,7 +369,7 @@ $("retry").onclick = () => {
 };
 function account() {
   screen(
-    `<section class="narrow"><div class="tag">Account</div><h2>${esc(me.email)}</h2><p>${owner ? "Administrator" : "Member"}</p><h2>Change password</h2><form id="change">${password("pw", "New password · 10+ characters") + password("again", "Confirm new password") + errorBox}<button class="full">Update password</button></form><button class="soft full" id="backup">Export my records and files</button><small>Exports contain private data. Keep them somewhere safe.</small></section>`,
+    `<section class="narrow"><div class="tag">Account</div><h2>${esc(me.email)}</h2><p>${owner ? "Administrator" : "Member"}</p><h2>Change password</h2><form id="change">${password("pw", "New password · 10+ characters") + password("again", "Confirm new password") + errorBox}<button class="full">Update password</button></form><button class="soft full" id="backup">Export my records and files</button><small>Exports contain private data. Keep them somewhere safe. Warranted administrators cannot reset other users’ passwords or view their private vault through the app. Security questions cannot be retrieved after enrollment.</small></section>`,
     "account",
   );
   $("change").onsubmit = (e) => {
@@ -326,7 +384,7 @@ function account() {
 }
 async function admin(){
   screen('<section><div class="tag">Administrator</div><h2>Warranted pilot</h2><p id="stats">Checking usage…</p></section>'+
-    '<section><h2>Registered accounts</h2><p>Only you can see account email addresses and disable or re-enable accounts. Disabling blocks access to saved records without deleting them.</p>'+
+    '<section><h2>Registered accounts</h2><p>You can view account email addresses and disable or re-enable accounts. You cannot access private vaults, view recovery answers, or reset passwords from the Warranted admin interface. Supabase project operators retain separate infrastructure-level access.</p>'+
     '<div id="users" aria-live="polite">Loading accounts…</div>'+errorBox+'</section>',"admin");
   const results=await Promise.all([edge({action:"stats"}),edge({action:"users"})]);
   const s=results[0];
