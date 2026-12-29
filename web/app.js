@@ -143,18 +143,12 @@ function checkPw() {
 }
 const errorBox = '<p id="error" class="err" role="alert"></p>';
 async function edge(body) {
-  const { data, error } = await sb.functions.invoke("warranted-access", {
-    body,
-  });
+  const { data, error } = await sb.functions.invoke("warranted-access", { body });
   if (error) {
-    if (error.context?.status >= 500 || /fetch/i.test(error.message))
-      throw Error("Network unavailable");
-    warn(
-      body.action === "join"
-        ? "Check your invitation and email. If you already have an account, sign in."
-        : "Admin request unavailable. Check your permissions or try again.",
-    );
+    if (error.context?.status >= 500 || /fetch/i.test(error.message)) throw Error("Network unavailable");
+    warn("Account or administrator request failed. Check your permissions and connection.");
   }
+  if (data?.error) warn(data.error);
   return data;
 }
 function login(mode="signin", email=""){
