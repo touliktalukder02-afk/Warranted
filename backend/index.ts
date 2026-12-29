@@ -80,17 +80,18 @@ Deno.serve(async (req) => {
       if (enrollError) return respond({ error: "Account security unavailable" }, 503);
       if (action === "setup_status") return respond({ admin: false, enrolled: !!enrolled });
       if (enrolled) return respond({ enrolled: true });
-      const questions = body.questions, answers = body.answers;
-      if (!Array.isArray(questions) || !Array.isArray(answers) ||
-          questions.length !== 5 || answers.length !== 5 ||
+      const questions = body.questions, answers = body.answers, hints = body.hints;
+      if (!Array.isArray(questions) || !Array.isArray(answers) || !Array.isArray(hints) ||
+          questions.length !== 5 || answers.length !== 5 || hints.length !== 5 ||
           questions.some((q: unknown) => typeof q !== "string" || q.length > 160) ||
-          answers.some((a: unknown) => typeof a !== "string" || a.length > 120))
-        return respond({ error: "Five valid questions and answers required" }, 400);
-      const { data, error } = await db.rpc("warranted_recovery_setup", {
-        p_user: user.id, p_questions: questions, p_answers: answers,
+          answers.some((a: unknown) => typeof a !== "string" || a.length > 120) ||
+          hints.some((h: unknown) => typeof h !== "string" || h.length > 100))
+        return respond({ error: "Five valid questions and answers required; hints must be under 100 characters." }, 400);
+      const { data, error } = await db.rpc("warranted_recovery_setup_with_hints", {
+        p_user: user.id, p_questions: questions, p_answers: answers, p_hints: hints,
       });
       return error ? respond({ error: "Could not save recovery questions" }, 503)
-        : data ? respond({ enrolled: true }) : respond({ error: "Choose five different questions and answers of sufficient length" }, 400);
+        : data ? respond({ enrolled: true }) : respond({ error: "Use different questions and answers; hints must not contain their answers." }, 400);
     }
     if (suspension) return respond({ error: "Account disabled" }, 403);
 
