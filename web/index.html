@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Warranted · Product vault</title
+  ><link rel="stylesheet" href="style.css" />
+  <header>
+    <nav>
+      <button id="logo" class="link">
+        <svg
+          width="28"
+          height="30"
+          viewBox="0 0 30 32"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+        >
+          <path d="M15 2L28 7V16Q27 24 15 30Q3 24 2 16V7Z" />
+          <path d="M8 12l4 8 3-6 3 6 4-8" /></svg
+        >Warranted
+      </button>
+      <div id="nav" hidden>
+        <button id="home">Vault</button><button id="admin" hidden>Admin</button
+        ><button id="account">Account</button><button id="out">Sign out</button>
+      </div>
+    </nav>
+  </header>
+  <main id="view">Opening Warranted…</main>
+  <div id="note" role="alert" hidden></div>
+  <dialog id="down">
+    <h2>Service unavailable</h2>
+    <p>
+      Check your connection. Supabase may be paused. Keep this tab open until
+      you can verify the last save.
+    </p>
+    <button id="retry">Retry connection</button>
+    <button id="dismiss" class="soft">Return to draft</button>
+  </dialog>
+  <dialog id="preview">
+    <button id="done">Close</button><a id="download">Download</a>
+    <div id="media"></div>
+  </dialog>
+  <script src="client.js"></script>
+  <script src="ocr/tesseract.min.js"></script>
+  <script src="scan.js"></script>
+  <script src="app.js"></script>
+</html>

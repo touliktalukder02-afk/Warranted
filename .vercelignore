@@ -1,0 +1,12 @@
+.git
+node_modules
+.vercel
+*.zip
+*.env*
+AUDIT.md
+tests
+backend
+*.py
+*.cmd
+*.extracted
+Warranted-records*.json
