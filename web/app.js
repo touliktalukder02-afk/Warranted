@@ -14,6 +14,7 @@ const sb = supabase.createClient(SUPABASE_URL, KEY, {
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 let me = null,
+  recovering = false,
   owner = false,
   locked = false,
   dirty = false,
@@ -206,6 +207,7 @@ function recovery(){
       await db(sb.auth.updateUser({password:checkPw()}));
       await db(sb.auth.signOut({scope:"local"}));
       history.replaceState(null,"",location.pathname);
+      recovering = false;
       login();
       tell("Password changed. Please sign in with your new password.");
     });
@@ -233,6 +235,7 @@ async function boot() {
     (error.status >= 500 || /fetch|network|timeout/i.test(error.message))
   )
     throw error;
+  if (recovering) return;
   if (data.user) await enter(data.user);
   else login();
 }
@@ -245,7 +248,7 @@ function clearSession() {
   login();
 }
 sb.auth.onAuthStateChange((event, s) => {
-  if (event === "PASSWORD_RECOVERY") { recovery(); return; }
+  if (event === "PASSWORD_RECOVERY") { recovering = true; recovery(); return; }
   if (event === "SIGNED_OUT" || (me && s && s.user.id !== me.id)) {
     clearSession();
     location.replace(location.pathname);
