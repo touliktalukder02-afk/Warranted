@@ -166,7 +166,7 @@ const RECOVERY_QUESTION_CHOICES = [
   "What is the name of a book you remember?",
   "What was the name of an early personal project?"
 ];
-const RECOVERY_NOTICE = "Do not use your date of birth, passwords, financial information, identity numbers, or facts easily found online. Case and extra spaces are ignored. All five answers must match. After five incorrect attempts, recovery is locked for 24 hours. Warranted's in-app administrator cannot read or recover your private vault, answers or password, and cannot reset your password. If you forget your answers, there is no administrator override. Supabase project operators may retain infrastructure-level access to unencrypted data.";
+const RECOVERY_NOTICE = "Do not use your date of birth, passwords, financial information, identity numbers, or facts easily found online. Optional hints may be visible to anyone attempting recovery; never include the answer or sensitive details in a hint. Case and extra spaces are ignored. All five answers must match. After five incorrect attempts, recovery is locked for 24 hours. Warranted's in-app administrator cannot read or recover your private vault, answers or password, and cannot reset your password. If you forget your answers, there is no administrator override. Supabase project operators may retain infrastructure-level access to unencrypted data.";
 function login(mode="signin", email=""){
   me=null;owner=false;
   $("nav").hidden=true;$("admin").hidden=true;
@@ -216,7 +216,7 @@ function setupRecovery(){
     '<div class="recovery-group"><label for="question'+i+'">Question '+(i+1)+'</label>'+
     '<select id="question'+i+'" required><option value="">Select a question</option>'+choices+'<option value="custom">Write my own question</option></select>'+
     '<label id="customLabel'+i+'" hidden>Custom question<input id="custom'+i+'" maxlength="160" placeholder="Write a question you will remember"></label>'+
-    '<label>Answer<input id="answer'+i+'" type="password" minlength="3" maxlength="120" autocomplete="off" required placeholder="Enter a memorable answer"></label></div>'
+    '<label>Answer<input id="answer'+i+'" type="password" minlength="3" maxlength="120" autocomplete="off" required placeholder="Enter a memorable answer"></label>'+'<label>Optional hint<input id="hint'+i+'" type="text" maxlength="100" autocomplete="off" placeholder="A clue that does not reveal your answer"></label></div>'
   ).join("");
   screen('<section class="narrow"><div class="tag">Account protection</div><h1>Set up account recovery</h1>'+
     '<p>Required once for non-admin accounts. Choose five different questions and give five different answers. You will need all five if you forget your password.</p>'+
@@ -233,21 +233,24 @@ function setupRecovery(){
   $("securitySetup").onsubmit=e=>{
     e.preventDefault();
     run(async()=>{
-      const questions=[],answers=[];
+      const questions=[],answers=[],hints=[];
       for(let i=0;i<5;i++){
         const value=$("question"+i).value;
         const question=(value==="custom"?$("custom"+i).value:value).trim();
         const answer=$("answer"+i).value.trim();
         if(question.length<8||question.length>160||answer.length<3||new TextEncoder().encode(answer).length>72)
           warn("Each question must be 8–160 characters and each answer 3–72 UTF-8 bytes.");
-        questions.push(question);answers.push(answer);
+        const hint=$("hint"+i).value.trim();
+        if(hint.toLocaleLowerCase().replace(/\s+/g," ").includes(answer.toLocaleLowerCase().replace(/\s+/g," ")) && hint)
+          warn("A hint cannot contain the answer itself. Make it less revealing.");
+        questions.push(question);answers.push(answer);hints.push(hint);
       }
       if(new Set(questions.map(v=>v.toLowerCase())).size!==5)
         warn("Choose five different questions.");
       const normalized=answers.map(v=>v.toLocaleLowerCase().replace(/\s+/g," ").trim());
       if(new Set(normalized).size!==5)
         warn("Choose five different answers so they cannot all be guessed together.");
-      await edge({action:"setup_recovery",questions,answers});
+      await edge({action:"setup_recovery",questions,answers,hints});
       tell("Security questions saved. Your vault is ready.");
       await home();
     });
@@ -256,10 +259,12 @@ function setupRecovery(){
 function showRecoveryQuestions(email,state){
   const qs=Array.isArray(state?.questions)&&state.questions.length===5?state.questions:RECOVERY_QUESTION_CHOICES.slice(0,5);
   const left=Number.isInteger(state?.attempts_left)?state.attempts_left:5;
+  const hints=Array.isArray(state?.hints)&&state.hints.length===5?state.hints:['','','','',''];
   const lock=state?.locked_until?new Date(state.locked_until):null;
   const locked=left<=0&&lock&&lock>new Date();
   const questions=qs.map((q,i)=>
-    '<label>'+esc(q)+'<input type="password" id="response'+i+'" autocomplete="off" required maxlength="120" placeholder="Answer '+(i+1)+'"></label>'
+    '<label>'+esc(q)+'<input type="password" id="response'+i+'" autocomplete="off" required maxlength="120" placeholder="Answer '+(i+1)+'"></label>'+
+    (hints[i]?'<details><summary>Show optional hint</summary><p>'+esc(hints[i])+'</p></details>':'')
   ).join("");
   screen('<section class="narrow"><div class="tag">Password recovery</div><h1>Verify your five answers</h1>'+
     '<p>Account: '+esc(email)+'</p>'+
