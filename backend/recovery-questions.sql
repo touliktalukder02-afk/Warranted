@@ -59,7 +59,7 @@ CREATE OR REPLACE FUNCTION public.warranted_recovery_lookup(p_email text)
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-declare v record;
+declare v record; remaining integer;
 begin
  select c.questions,c.failures,c.locked_until into v
  from auth.users u join public.warranted_recovery_credentials c on c.user_id=u.id
@@ -71,8 +71,10 @@ begin
   'What was the name of your first school?','What is a memorable nickname you chose?',
   'What is the name of a fictional place you like?','What was the name of your childhood street?',
   'What is a memorable word you selected?'),'attempts_left',5,'locked_until',null); end if;
- return jsonb_build_object('questions',v.questions,
-  'attempts_left',case when v.locked_until>now() then 0 else greatest(0,5-v.failures) end,
+ remaining:=case when v.locked_until>now() then 0
+                 when v.locked_until is not null and v.locked_until<=now() then 5
+                 else greatest(0,5-v.failures) end;
+ return jsonb_build_object('questions',v.questions,'attempts_left',remaining,
   'locked_until',case when v.locked_until>now() then v.locked_until else null end);
 end $function$;
 revoke all on function public.warranted_recovery_lookup(text) from public,anon,authenticated;
