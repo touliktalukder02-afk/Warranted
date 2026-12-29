@@ -5,7 +5,7 @@ const KEY = "sb_publishable_Dqs5D7dWYoqCcHoDfZyZFw_ze1O6abp"; // Public browser 
 const $ = (id) => document.getElementById(id),
   view = $("view");
 const sb = supabase.createClient(SUPABASE_URL, KEY, {
-  auth: { detectSessionInUrl: false },
+  auth: { detectSessionInUrl: true },
   global: {
     fetch: (url, opt) =>
       fetch(url, { ...opt, signal: opt?.signal || AbortSignal.timeout(30000) }),
@@ -157,46 +157,79 @@ async function edge(body) {
   }
   return data;
 }
-function login(join = false, email = "") {
-  me = null;
-  owner = false;
-  $("nav").hidden = true;
-  $("admin").hidden = true;
-  screen(
-    `<section class="narrow"><div class="tag">Product vault</div><h1>${join ? "Create account" : "Welcome back"}</h1><p>${join ? "Use the code shared by your administrator. No confirmation email is sent." : "Sign in to find a bill, check a warranty or record a repair."}</p><form id="auth"><label>Email address<input id="email" value="${esc(email)}" type="email" autocomplete="username" required></label>${join ? '<label>Invitation code<input required id="code" autocomplete="off"></label>' : ""}${password("pw", join ? "Password · 10+ characters" : "Password", join)}${join ? password("again", "Confirm password") : ""}${errorBox}<button class="full">${join ? "Create account" : "Sign in"}</button></form><button class="link full" id="switch">${join ? "Back to sign in" : "Create account with an invitation"}</button><small>Only your account can open your files. Scanning runs on this device. Use a trusted browser and sign out when finished. If you lost your password, contact the administrator.</small></section>`,
-  );
-  $("switch").onclick = () => login(!join, $("email").value);
-  $("auth").onsubmit = (e) => {
+function login(mode="signin", email=""){
+  me=null; owner=false;
+  $("nav").hidden=true; $("admin").hidden=true;
+  const join=mode==="signup", forgot=mode==="forgot";
+  const heading=join?"Create your account":forgot?"Recover your password":"Welcome back";
+  const description=join?"Anyone can create a Warranted account. Your records stay private. Please confirm your email if asked.":forgot?"Enter your email and we will send a secure password-reset link.":"Sign in to find a bill, check a warranty or record a repair.";
+  const inputs='<label>Email address<input id="email" type="email" autocomplete="username" required></label>'+
+    (forgot?"":password("pw",join?"Password · 10+ characters":"Password",join))+
+    (join?password("again","Confirm password"):"");
+  screen('<section class="narrow"><div class="tag">Product vault</div><h1>'+heading+'</h1><p>'+description+
+    '</p><form id="auth">'+inputs+errorBox+'<button class="full">'+
+    (join?"Create account":forgot?"Send recovery link":"Sign in")+'</button></form>'+
+    '<button class="link full" id="switch">'+(join||forgot?"Back to sign in":"Create a free account")+'</button>'+
+    (join||forgot?"":'<button class="link full" id="forgot">Forgot password?</button>')+
+    '<small>Warranted is an independent pilot project by Toulik Talukder. Your invoices and repair records are private to your account.</small></section>');
+  $("email").value=email;
+  $("switch").onclick=()=>login(join||forgot?"signin":"signup",$("email").value);
+  if($("forgot"))$("forgot").onclick=()=>login("forgot",$("email").value);
+  $("auth").onsubmit=(e)=>{
     e.preventDefault();
-    run(async () => {
-      const email = $("email").value.trim(),
-        p = join ? checkPw() : $("pw").value;
-      if (join)
-        await edge({
-          action: "join",
-          email,
-          password: p,
-          code: $("code").value.trim(),
-        });
-      const result = await db(
-        sb.auth.signInWithPassword({ email, password: p }),
-      );
+    run(async()=>{
+      const address=$("email").value.trim().toLowerCase();
+      if(forgot){
+        await db(sb.auth.resetPasswordForEmail(address,{redirectTo:location.origin+location.pathname}));
+        login("signin",address);
+        tell("If that account exists, check your email for the password reset link.");
+        return;
+      }
+      const p=join?checkPw():$("pw").value;
+      if(join){
+        const result=await db(sb.auth.signUp({
+          email:address,password:p,
+          options:{emailRedirectTo:location.origin+location.pathname}
+        }));
+        if(result.session&&result.user){await enter(result.user);return;}
+        login("signin",address);
+        tell("Check your inbox for a confirmation link, then sign in. Delivery may take a moment.");
+        return;
+      }
+      const result=await db(sb.auth.signInWithPassword({email:address,password:p}));
       await enter(result.user);
     });
   };
 }
-async function enter(u) {
-  me = u;
+function recovery(){
+  me=null;owner=false;$("nav").hidden=true;
+  screen('<section class="narrow"><div class="tag">Account recovery</div><h1>Choose a new password</h1><p>Your verified recovery link lets you reset your password.</p><form id="recover">'+
+    password("pw","New password · 10+ characters")+password("again","Confirm new password")+
+    errorBox+'<button class="full">Save new password</button></form></section>');
+  $("recover").onsubmit=e=>{
+    e.preventDefault();
+    run(async()=>{
+      await db(sb.auth.updateUser({password:checkPw()}));
+      await db(sb.auth.signOut({scope:"local"}));
+      history.replaceState(null,"",location.pathname);
+      login();
+      tell("Password changed. Please sign in with your new password.");
+    });
+  };
+}
+async function enter(u){
+  const access=await edge({action:"account_status"});
+  if(access.disabled){
+    await sb.auth.signOut({scope:"local"});
+    login();
+    tell("This account has been disabled by the administrator.");
+    return;
+  }
+  me=u;
   screen("Loading vault…");
-  $("nav").hidden = false;
-  owner = !!(await db(
-    sb
-      .from("warranted_admins")
-      .select("user_id")
-      .eq("user_id", me.id)
-      .maybeSingle(),
-  ));
-  $("admin").hidden = !owner;
+  $("nav").hidden=false;
+  owner=!!(await db(sb.from("warranted_admins").select("user_id").eq("user_id",me.id).maybeSingle()));
+  $("admin").hidden=!owner;
   await home();
 }
 async function boot() {
@@ -218,6 +251,7 @@ function clearSession() {
   login();
 }
 sb.auth.onAuthStateChange((event, s) => {
+  if (event === "PASSWORD_RECOVERY") { recovery(); return; }
   if (event === "SIGNED_OUT" || (me && s && s.user.id !== me.id)) {
     clearSession();
     location.replace(location.pathname);
@@ -268,23 +302,34 @@ function account() {
   };
   $("backup").onclick = () => run(backup);
 }
-async function admin() {
-  screen(
-    `<section><div class="tag">Administrator</div><h2>${esc(me.email)}</h2><p id="stats">Checking Warranted usage…</p><a class="link" href="https://supabase.com/dashboard/org/fhxqvurznxbefrjuvekv/usage" target="_blank" rel="noopener">Check shared plan usage ↗</a></section><section><h2>Create an invitation</h2><p>Check the recipient’s identity first. Share the single-use code privately. It expires in 30 minutes.</p><form id="issue"><label>Recipient email<input type="email" id="recipient" required></label><button>Create code</button></form><output id="token"></output>${errorBox}</section>`,
-    "admin",
-  );
-  $("issue").onsubmit = (e) => {
-    e.preventDefault();
-    run(async () => {
-      $("token").textContent = "";
-      $("token").textContent = (
-        await edge({ action: "invite", email: $("recipient").value })
-      ).code;
-    });
-  };
-  const s = await edge({ action: "stats" });
-  $("stats").textContent =
-    `${s.products} products · ${s.documents} documents · ${(s.bytes / 1e6).toFixed(2)} MB stored. ${s.bytes >= 800000000 ? "Storage warning! " : ""}Warning at 800 MB for this bucket. Shared usage and billing are tracked separately.`;
+async function admin(){
+  screen('<section><div class="tag">Administrator</div><h2>Warranted pilot</h2><p id="stats">Checking usage…</p></section>'+
+    '<section><h2>Registered accounts</h2><p>Only you can see account email addresses and disable or re-enable accounts. Disabling blocks access to saved records without deleting them.</p>'+
+    '<div id="users" aria-live="polite">Loading accounts…</div>'+errorBox+'</section>',"admin");
+  const results=await Promise.all([edge({action:"stats"}),edge({action:"users"})]);
+  const s=results[0];
+  $("stats").textContent=`${s.products} products · ${s.documents} documents · ${(s.bytes/1e6).toFixed(2)} MB of stored files.`;
+  const users=results[1].users||[];
+  $("users").innerHTML='<div class="cards">'+users.map(u=>
+    '<article><div class="tag">'+(u.is_self?"Your admin account":u.disabled?"Disabled":"Active")+'</div>'+
+    '<h3>'+esc(u.email||"Email unavailable")+'</h3>'+
+    '<p>'+esc(u.confirmed?"Email verified":"Email unverified")+' · Joined '+esc(u.created_at?new Date(u.created_at).toLocaleDateString("en-IN"):"—")+'</p>'+
+    (u.is_self?'<p>Administrator — cannot disable your own account here.</p>':
+    '<button class="soft" data-user="'+esc(u.id)+'" data-disabled="'+(!u.disabled)+'">'+
+    (u.disabled?"Enable account":"Disable account")+'</button>')+'</article>'
+  ).join("")+'</div>';
+  $("users").querySelectorAll("button[data-user]").forEach(button=>{
+    button.onclick=()=>{
+      const disabled=button.dataset.disabled==="true";
+      const selected=users.find(u=>u.id===button.dataset.user);
+      if(!selected||!confirm((disabled?"Disable ":"Enable ")+selected.email+"?"))return;
+      run(async()=>{
+        await edge({action:"set_status",user_id:selected.id,disabled});
+        await admin();
+        tell("Account "+(disabled?"disabled.":"enabled."));
+      });
+    };
+  });
 }
 
 const list = () =>
