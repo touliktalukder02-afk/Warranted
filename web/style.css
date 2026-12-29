@@ -385,3 +385,5 @@ input.verify {
     max-height: calc(100vh - 114px);
   }
 }
+
+.author-footer{margin:20px auto 12px;text-align:center;padding:22px 14px;font-size:13px;color:#66727a;border-top:1px solid #dfe4e5}.author-footer strong{color:#263c45}
