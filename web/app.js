@@ -166,13 +166,13 @@ const RECOVERY_QUESTION_CHOICES = [
   "What is the name of a book you remember?",
   "What was the name of an early personal project?"
 ];
-const RECOVERY_NOTICE = "Do not use your date of birth, passwords, financial information, identity numbers, or facts easily found online. Optional hints may be visible to anyone attempting recovery; never include the answer or sensitive details in a hint. Case and extra spaces are ignored. All five answers must match. After five incorrect attempts, recovery is locked for 24 hours. Warranted's in-app administrator cannot read or recover your private vault, answers or password, and cannot reset your password. If you forget your answers, there is no administrator override. Supabase project operators may retain infrastructure-level access to unencrypted data.";
+const RECOVERY_NOTICE = "Do not use your date of birth, passwords, financial information, identity numbers, or facts easily found online. Optional hints may be visible to anyone attempting recovery; never include the answer or sensitive details in a hint. Case and extra spaces are ignored. At least three of your five answers must match. After five incorrect attempts, recovery is locked for 24 hours. Warranted's in-app administrator cannot read or recover your private vault, answers or password, and cannot reset your password. If you forget your answers, there is no administrator override. Supabase project operators may retain infrastructure-level access to unencrypted data.";
 function login(mode="signin", email=""){
   me=null;owner=false;
   $("nav").hidden=true;$("admin").hidden=true;
   const join=mode==="signup", forgot=mode==="forgot";
   const heading=join?"Create your account":forgot?"Recover your account":"Welcome back";
-  const description=join?"Create your own private vault. After signing in you must set five security questions for password recovery.":forgot?"No email or recovery link is required. Enter your registered email to answer your five recovery questions.":"Sign in to find a bill, check a warranty or record a repair.";
+  const description=join?"Create your own private vault. After signing in you must set five security questions for password recovery (any three correct answers are required).":forgot?"No email or recovery link is required. Enter your registered email to answer your five recovery questions.":"Sign in to find a bill, check a warranty or record a repair.";
   const inputs='<label>Email address<input id="email" type="email" autocomplete="username" required></label>'+
     (forgot?"":password("pw",join?"Password · 10+ characters":"Password",join))+
     (join?password("again","Confirm password"):"");
@@ -219,7 +219,7 @@ function setupRecovery(){
     '<label>Answer<input id="answer'+i+'" type="password" minlength="3" maxlength="120" autocomplete="off" required placeholder="Enter a memorable answer"></label>'+'<label>Optional hint<input id="hint'+i+'" type="text" maxlength="100" autocomplete="off" placeholder="A clue that does not reveal your answer"></label></div>'
   ).join("");
   screen('<section class="narrow"><div class="tag">Account protection</div><h1>Set up account recovery</h1>'+
-    '<p>Required once for non-admin accounts. Choose five different questions and give five different answers. You will need all five if you forget your password.</p>'+
+    '<p>Required once for non-admin accounts. Choose five different questions and give five different answers. You will need any three correct answers if you forget your password.</p>'+
     '<form id="securitySetup">'+groups+
     '<div class="review-banner"><strong>Important security policy</strong><p>'+esc(RECOVERY_NOTICE)+'</p></div>'+
     '<label class="cleanup"><input id="acknowledge" type="checkbox" required> I understand that forgotten answers cannot be recovered by the administrator.</label>'+
@@ -266,11 +266,11 @@ function showRecoveryQuestions(email,state){
     '<label>'+esc(q)+'<input type="password" id="response'+i+'" autocomplete="off" required maxlength="120" placeholder="Answer '+(i+1)+'"></label>'+
     (hints[i]?'<details><summary>Show optional hint</summary><p>'+esc(hints[i])+'</p></details>':'')
   ).join("");
-  screen('<section class="narrow"><div class="tag">Password recovery</div><h1>Verify your five answers</h1>'+
+  screen('<section class="narrow"><div class="tag">Password recovery</div><h1>Answer your five questions</h1>'+
     '<p>Account: '+esc(email)+'</p>'+
     '<div class="status" role="status" id="attempts"><strong>'+left+' of 5 attempts remaining</strong>'+
     (locked?'<p>Locked until '+esc(lock.toLocaleString())+'.</p>':'')+'</div>'+
-    '<p>All five answers must match. Capital letters and extra whitespace do not matter. We never reveal which answers are incorrect.</p>'+
+    '<p>At least three of your five answers must match. Capital letters and extra whitespace do not matter. We never reveal which answers are incorrect.</p>'+
     '<form id="questionRecovery">'+questions+
     '<h2>Set a new password</h2>'+password("pw","New password · 10+ characters")+password("again","Confirm new password")+
     errorBox+'<button class="full" '+(locked?"disabled":"")+'>Verify answers and change password</button></form>'+
@@ -679,7 +679,7 @@ function editor(p, kind = null, old = null) {
       : repair
         ? ["repairDate", "description"]
         : ["description"]) {
-      if (h[k] && !$(k).value) {
+      if (h[k] && (!$(k).value || $(k).value === generated[k])) {
         $(k).value = h[k];
         generated[k] = $(k).value;
       }
