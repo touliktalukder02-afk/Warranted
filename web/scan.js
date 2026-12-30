@@ -237,6 +237,12 @@ function candidates(text) {
     /(?:invoice|bill|purchase|document|doc\.?) *(?:date|dt\.?) *[:.-]? *([^\n]{6,24})/i,
   );
   const first = t.trim().split("\n")[0];
+  const compact = t.replace(/[ \t]*\n[ \t]*/g, " ");
+  const takeNearby = (label, pattern) => {
+    const m = t.match(new RegExp("(?:^|\\n)\\s*(?:" + label + ")\\s*[:#=.-]?\\s*([^\\n]{1,90})", "im"));
+    const line = m?.[1]?.trim() || "";
+    return line && pattern.test(line) ? line : "";
+  };
   const money = (label) =>
     take(
       new RegExp(
@@ -252,7 +258,7 @@ function candidates(text) {
     gross = money("bill amount");
   // The last total in a payment table can represent only the receipts.
   const explicitTotal =
-    money("final (?:bill )?(?:amount|total)|net payable|net amount") ||
+    money("final (?:bill )?(?:amount|total)|net payable|net amount|amount to pay|total due") ||
     money(
       "total invoice value|grand total|net total|total payable|amount payable|invoice total|total amount|invoice value|invoice amount",
     ) ||
@@ -356,8 +362,8 @@ function candidates(text) {
     incomplete,
     notes,
     breakdown,
-    name: name.slice(0, 180),
-    bill_number: primary || (refs.length === 1 ? refs[0] : ""),
+    name: (name || takeNearby("item\\s*description|product\\s*details|particulars", /[a-z]{3}/i)).slice(0, 180),
+    bill_number: primary || (refs.length === 1 ? refs[0] : "") || take(/(?:invoice|bill|receipt)\s*(?:#|number|no\.?|id)\s*[:#=-]?\s*([a-z0-9][a-z0-9\/-]{2,35})/i),
     purchase_date: iso(
       (eway
         ? take(/(?:invoice|purchase) *date *[:.-]? *([^\n]{6,24})/i)
@@ -365,9 +371,9 @@ function candidates(text) {
         (!eway && take(/(?:^|\n) *date *[:.-]? *([^\n]+)/i)) ||
         "",
     ),
-    amount,
+    amount: amount || money("total\\s*\\(inr\\)|grand\\s*total\\s*\\(inr\\)|amount\\s*due"),
     seller:
-      take(/(?:seller|supplier|sold by|company|from) *: *([^\n]+)/i) ||
+      take(/(?:seller|supplier|sold by|company|from|merchant|vendor|billed by)\s*[:=-]\s*([^\n]+)/i) ||
       (!eway &&
       /^[a-z][a-z &.'-]{4,70}$/i.test(first.replace(/,+$/, "")) &&
       !/invoice|bill|receipt/i.test(first)
@@ -375,7 +381,7 @@ function candidates(text) {
         : ""),
     customer_name:
       take(
-        /(?:bill(?:ed)? to|customer(?: name)?|patient(?: name)?|buyer|consignee) *: *([^\n]+)/i,
+        /(?:bill(?:ed)? to|customer(?: name)?|patient(?: name)?|buyer|consignee|ship to)\s*[:=-]\s*([^\n]+)/i,
       ) ||
       patient ||
       (/(?:customer|guest) details?/i.test(t) || receipt
@@ -384,7 +390,7 @@ function candidates(text) {
     serial_number: take(
       /(?:serial (?:no\.?|number)|s\/n) *[:#-]? *([\w./-]+)/i,
     ),
-    brand: take(/\bbrand *: *([^\n]+)/i),
+    brand: take(/\b(?:brand|make|manufacturer)\s*[:=-]\s*([^\n]+)/i),
     warranty_expiry: iso(
       take(/warranty (?:expiry|expires|valid until) *:? *([^\n]+)/i),
     ),
