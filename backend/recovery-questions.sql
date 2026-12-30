@@ -86,7 +86,7 @@ CREATE OR REPLACE FUNCTION public.warranted_recovery_verify(p_email text, p_answ
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-declare v record; j int; valid boolean:=true; new_failures integer; ans text;
+declare v record; j int; matched integer:=0; new_failures integer; ans text;
 begin
  if cardinality(p_answers)<>5 then return jsonb_build_object('ok',false,'attempts_left',5); end if;
  select c.user_id,c.hashes,c.failures,c.locked_until into v
@@ -103,9 +103,9 @@ begin
  end if;
  for j in 1..5 loop
    ans:=private.warranted_normalize_answer(p_answers[j]);
-   if octet_length(ans)>72 or coalesce(extensions.crypt(ans,v.hashes[j])=v.hashes[j],false)=false then valid:=false; end if;
+   if octet_length(ans)<=72 and coalesce(extensions.crypt(ans,v.hashes[j])=v.hashes[j],false) then matched:=matched+1; end if;
  end loop;
- if valid then
+ if matched>=3 then
   update public.warranted_recovery_credentials set failures=0,locked_until=null,last_attempt_at=now() where user_id=v.user_id;
   return jsonb_build_object('ok',true,'user_id',v.user_id,'attempts_left',5);
  end if;
