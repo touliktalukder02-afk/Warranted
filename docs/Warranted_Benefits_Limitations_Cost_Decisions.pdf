@@ -1,0 +1,43 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Length 3471 >>
+stream
+BT /F1 10 Tf 48 785 Td 14 TL (Warranted - Benefits, Limitations and Cost Decisions) Tj T* () Tj T* (Author: Toulik Talukder  ) Tj T* (Scope: Public portfolio pilot, not an enterprise-certified product  ) Tj T* (Live site: https://warranted-two.vercel.app) Tj T* () Tj T* (Benefits) Tj T* (- Product-centered purchase, warranty-card and repair-evidence history.) Tj T* (- JPEG/PNG/WebP and short PDF evidence; locally bundled Tesseract.js English OCR and PDF.js;) Tj T* (editable OCR suggestions and mandatory human review.) Tj T* (- Supabase account authentication, owner-scoped PostgreSQL rows and private storage; limited) Tj T* (administrator account controls.) Tj T* (- File inspection, replacement, deletion and unencrypted JSON export with embedded files.) Tj T* (- Static Vercel frontend and browser-based OCR avoid a continuously running custom application) Tj T* (server and per-page paid cloud OCR calls.) Tj T* () Tj T* (Omitted features: rationale and trade-offs) Tj T* () Tj T* ( Feature not provided | Why it was excluded / consequence ) Tj T* ( SMS OTP or email-based recovery OTP | SMS creates provider/message charges; reliable email) Tj T* (delivery needs SMTP configuration and monitoring. The pilot uses five enrolled security) Tj T* (questions, any three correct to recover, with five failed submissions causing a 24-hour lock.) Tj T* (This is less secure than an independent factor. ) Tj T* ( Paid cloud document AI | Per-page billing, vendor dependency and transfer of document content.) Tj T* (Local English OCR is inexpensive but less reliable on faded, skewed, stylized, handwritten or) Tj T* (complex documents. ) Tj T* ( Semantic/vector retrieval | Embeddings, vector indexing, ranking and maintenance are) Tj T* (disproportionate for the current five-product-per-user cap. Model/API usage may add costs. Basic) Tj T* (keyword filtering already exists; this is not a claim that ordinary text search is expensive. ) Tj T* ( Advanced full-text / fuzzy / multilingual search | Deferred for MVP scope and testing) Tj T* (complexity, not necessarily billing. ) Tj T* ( Unlimited accounts, products and storage | Five-product cap and 10 MiB file limits bound pilot) Tj T* (resource usage and free-tier exposure. ) Tj T* ( Scheduled cloud backups and one-click restore | Manual unencrypted JSON export exists.) Tj T* (Automated backups require storage, retention policy, key handling and restore testing. ) Tj T* ( Automated email/SMS reminders | Reliable scheduling, sender setup, delivery tracking and) Tj T* (possible per-message fees are out of scope. ) Tj T* ( End-to-end encryption | Not implemented. Ordinary users and the in-app administrator are) Tj T* (restricted by owner-scoped policies, but privileged infrastructure operators can access) Tj T* (unencrypted content. Client-side encryption requires secure key management and recovery design. ) Tj T* ( Native mobile apps / offline synchronization | Responsive web only; backend actions require) Tj T* (internet. Native releases and conflict-free offline sync add maintenance complexity. ) Tj T* ( Enterprise monitoring, security certification and SLAs | No guaranteed uptime, incident) Tj T* (response, penetration-test certification or enterprise-grade audit trail. These require) Tj T* (additional operating costs and governance. ) Tj T* () Tj T* (Security limitations) Tj T* (- Knowledge-based recovery \(three correct of five questions\) is a usability/security compromise,) Tj T* ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 2101 >>
+stream
+BT /F1 10 Tf 48 785 Td 14 TL (not MFA. Answers may be guessed or researched. No individual answer correctness is disclosed;) Tj T* (recovery lockout is enforced server-side.) Tj T* (- Signup may still require email confirmation if configured in Supabase. Avoiding email-based) Tj T* (password recovery does not eliminate SMTP dependencies for public signup.) Tj T* (- No end-to-end encryption or absolute infrastructure-admin inaccessibility.) Tj T* (- Exports are unencrypted and require careful local handling.) Tj T* () Tj T* (OCR limitations) Tj T* (English OCR and regex-based field mapping can miss invoice number, purchase date, merchant,) Tj T* (amount and item name. Image quality, thermal fading, handwriting, table layout, non-English text) Tj T* (and ambiguous totals are known sources of error. Retry with higher contrast and manually compare) Tj T* (every extracted value against the original before saving. The latest OCR improvements still) Tj T* (require representative real-invoice validation; no benchmark accuracy is claimed.) Tj T* () Tj T* (Cost philosophy) Tj T* (The architecture favors static hosting, local OCR, managed authentication/database/storage and) Tj T* (strict resource limits. This minimizes routine infrastructure and API charges, but does not) Tj T* (guarantee zero lifetime cost. Several exclusions are driven by pilot scope and complexity rather) Tj T* (than billing alone.) Tj T* () Tj T* (What commercial readiness would require) Tj T* (Independent authentication factors/passkeys, stronger recovery protections, tested) Tj T* (backup/restore, privacy and retention policies, real-invoice OCR benchmarking, monitoring and) Tj T* (alerting, rate/abuse controls, cross-device accessibility testing, security review and verified) Tj T* (deployment/rollback.) Tj T* () Tj T* (Evidence and release status) Tj T* (This document is a transparent scope statement based on the project repository, not a formal) Tj T* (security audit or claim that final end-to-end tests have passed. Final production release) Tj T* (remains subject to verification.) Tj T* () Tj T* ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000003714 00000 n 
+0000003840 00000 n 
+0000005993 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+6119
+%%EOF
