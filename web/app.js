@@ -224,12 +224,24 @@ function setupRecovery(){
     '<div class="review-banner"><strong>Important security policy</strong><p>'+esc(RECOVERY_NOTICE)+'</p></div>'+
     '<label class="cleanup"><input id="acknowledge" type="checkbox" required> I understand that forgotten answers cannot be recovered by the administrator.</label>'+
     errorBox+'<button class="full">Save five security questions</button></form></section>','account');
+  // Keep preset choices unique across all five selectors without blocking custom questions.
+  function refreshQuestionChoices(){
+    const selected=new Set(Array.from({length:5},(_,i)=>$("question"+i).value).filter(v=>v&&v!=="custom"));
+    for(let i=0;i<5;i++){
+      const q=$("question"+i);
+      for(const option of q.options){
+        option.disabled=option.value!==""&&option.value!=="custom"&&option.value!==q.value&&selected.has(option.value);
+      }
+    }
+  }
   for(let i=0;i<5;i++){
     const q=$("question"+i);q.onchange=()=>{
       $("customLabel"+i).hidden=q.value!=="custom";
       $("custom"+i).required=q.value==="custom";
+      refreshQuestionChoices();
     };
   }
+  refreshQuestionChoices();
   $("securitySetup").onsubmit=e=>{
     e.preventDefault();
     run(async()=>{
@@ -245,7 +257,7 @@ function setupRecovery(){
           warn("A hint cannot contain the answer itself. Make it less revealing.");
         questions.push(question);answers.push(answer);hints.push(hint);
       }
-      if(new Set(questions.map(v=>v.toLowerCase())).size!==5)
+      if(new Set(questions.map(v=>v.toLocaleLowerCase().replace(/\\s+/g," ").trim())).size!==5)
         warn("Choose five different questions.");
       const normalized=answers.map(v=>v.toLocaleLowerCase().replace(/\s+/g," ").trim());
       if(new Set(normalized).size!==5)
